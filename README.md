@@ -1,8 +1,8 @@
 # Serverless S3 data lake with quality checks — PoC #2
 
-A deployable **AWS CDK TypeScript** proof of concept for a small batch data lake, featuring a bounded public Chicago taxi-trip sample, Spark validation, partitioned Parquet, rejected-row audit, and Athena queries. This is infrastructure and code, **not a live demo**. No AWS deployment, query result, performance measurement, or observed bill is claimed.
+A deployable **AWS CDK TypeScript** proof of concept for a small batch data lake, featuring a bounded public Chicago taxi-trip sample, Spark validation, partitioned Parquet, rejected-row audit, and Athena queries. This is infrastructure and code, **not a live demo**. A dev deployment and queries were verified on 2026-12-03; the dev stack is destroyed after testing, so no live resources are hosted. Cost, performance at scale, prod stage and scheduled runs have not been measured.
 
-![Data lake quality architecture](images/data-lake-quality.svg)
+![Data lake quality architecture](https://raw.githubusercontent.com/dimawill/data-lake-quality-pipeline/main/images/data-lake-quality.svg)
 
 ## Architecture
 
@@ -81,7 +81,7 @@ Do **not** run the above deletion loop for prod. Prod bucket data is retained wh
 
 ## Well-Architected review (design-time, not an audit)
 
-**Operational Excellence** — Repeatable CDK and local tests, manual deployment gate, per-run summary and alarm. Add runbooks, SNS action, dashboards and an end-to-end deployed test before production.
+**Operational Excellence** — Repeatable CDK and local tests, manual deployment gate, per-run summary and alarm. Add runbooks, SNS action, dashboards and an automated end-to-end deployed test before production.
 
 **Security** — SSE-S3, TLS-only, blocked public access, least-privilege runtime bucket/prefix access, dedicated scheduler role, bounded Athena results. SSE-S3 is not a customer-managed KMS key; no bucket versioning or classification enforcement; raw/rejected access should be tightly governed. AWS principal permissions for ingestion and Athena users must be configured separately.
 
@@ -97,12 +97,25 @@ Do **not** run the above deletion loop for prod. Prod bucket data is retained wh
 
 For a *hypothetical* one-off dev experiment with one bounded sample, one 2-worker Glue G.1X job, a handful of Athena queries scanning under 1 GiB each, <1 GB across four buckets, one alarm and low log volume, plan a **single-digit USD** starting budget, plus potential bootstrap storage. This is **not a quote**: Glue job startup/minimum billing, DPU rate, region, retries, query count, data growth, CloudWatch logs and account free-tier eligibility can change costs substantially. A weekly schedule multiplies Glue job charges; set an account budget and check [AWS Pricing Calculator](https://calculator.aws/) for your region before enabling it.
 
-## Results: Pending deployment
+## Verified deployment
 
-Local tests and synth validate source-code rules and intended CloudFormation properties only. No AWS deployment, end-to-end run, quality percentage, Athena output, observed cost or alarm firing has been measured. After deployment, record sample size/date, actual quality summary, query outputs, job duration, cost, failure/recovery test and any operational fixes.
+On 2026-12-03, `DataLakeQuality-dev` was deployed to a sandbox AWS account in `eu-west-2` (CDK deploy took about 92 seconds). The dev stack is destroyed after testing, so no live resources are hosted.
+
+- **Clean run:** 500 real rows from the public Chicago taxi trips dataset, bounded to a six-hour window on 2023-01-01; 500 processed, 500 accepted, 0 invalid, 0 duplicates.
+- **Bad-data test:** A second file added 5 deliberately planted rows (negative fare, missing trip ID, 99999 miles, invalid timestamp, exact duplicate trip ID). The final run had 505 processed, 500 accepted, 4 invalid, 1 duplicate and 5 rejected (0.99%). Two earlier runs had 504 processed, 500 accepted, 3 invalid and 1 duplicate because the planted file had no header and Spark consumed its first row as a header; adding the header gave the expected 505/500/4/1.
+- **Glue and Athena:** Glue job runtime was about 90 seconds for this small sample. An Athena workgroup with a scan cap returned 500 trips for 2023 with average fare 15.98; the `quality_reports` query lists the run history (4 runs).
+- **Tests:** 4 CDK assertion tests and 18 Python tests pass.
+
+What deployment revealed and what was fixed in the repo:
+
+- Glue could not import its helper module because the library was uploaded as a hash-named single file; it is now shipped as a zip.
+- A rerun failed with S3 AccessDenied on the `trips_$folder$` marker object; a tightly scoped delete permission fixed it.
+- Athena partition projection had a `2010/01/01` range despite a `yyyy-MM-dd` format; the range was corrected. The original public-data download hung without a time filter, so ingest now uses a bounded time window.
+
+**Not yet measured:** cost, performance at scale, prod stage or scheduled runs. These results are for a 500-row sample only; no alarm-firing claim is made.
 
 ## Caveats
 
-- Real Glue/Athena compatibility, Athena partition projection (`NOW` bounds), CSV corruption, event delivery and permissions require integration testing in a sandbox account; no Spark runtime test was run locally.
+- Further Glue/Athena compatibility, Athena projection boundaries, CSV corruption, event delivery and permissions need broader integration testing; no Spark runtime test was run locally.
 - `prod` retains buckets but still expires objects on lifecycle deadlines (90/365/30/7 days). Review retention and data protection policy before using real personal information. An external public data API can rate-limit, change its schema, or time out.
 - Rejected Parquet and summaries are not partitioned; for larger workloads add partitions or proper small-file compaction. `quality_reports` is append-only until the curated bucket's 365-day lifecycle expires objects.
