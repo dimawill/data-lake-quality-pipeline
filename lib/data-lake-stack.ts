@@ -88,7 +88,12 @@ export class DataLakeStack extends cdk.Stack {
     'org.openx.data.jsonserde.JsonSerDe');
 
     const script = new assets.Asset(this, 'EtlScript', { path: path.join(__dirname, '../glue/job.py') });
-    const pythonLibrary = new assets.Asset(this, 'ValidationLibrary', { path: path.join(__dirname, '../glue/quality.py') });
+    // Ship quality.py inside a zip so Glue can `import quality`. A single-file asset is uploaded
+    // under a content-hash name, which breaks the import.
+    const pythonLibrary = new assets.Asset(this, 'ValidationLibrary', {
+      path: path.join(__dirname, '../glue'),
+      exclude: ['job.py', '__pycache__', '*.pyc', '.pytest_cache'],
+    });
     const role = new iam.Role(this, 'GlueJobRole', { assumedBy: new iam.ServicePrincipal('glue.amazonaws.com') });
     role.addToPolicy(new iam.PolicyStatement({
       actions: ['s3:GetBucketLocation'],
