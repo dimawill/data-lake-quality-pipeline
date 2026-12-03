@@ -113,7 +113,9 @@ export class DataLakeStack extends cdk.Stack {
     }));
     role.addToPolicy(new iam.PolicyStatement({
       actions: ['s3:PutObject', 's3:DeleteObject', 's3:AbortMultipartUpload'],
-      resources: [curated.arnForObjects('trips/*'), rejected.arnForObjects('trips/*')],
+      resources: [curated.arnForObjects('trips/*'), rejected.arnForObjects('trips/*'),
+        // Hadoop's S3 connector writes/deletes a `trips_$folder$` marker when overwriting a prefix.
+        curated.arnForObjects('trips_$folder$'), rejected.arnForObjects('trips_$folder$')],
     }));
     role.addToPolicy(new iam.PolicyStatement({
       actions: ['s3:PutObject'], resources: [curated.arnForObjects('quality/summary/*')],
