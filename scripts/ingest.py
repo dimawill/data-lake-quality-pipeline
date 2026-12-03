@@ -17,13 +17,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bucket", required=True, help="Raw bucket name from CDK output")
     parser.add_argument("--limit", type=int, default=500, help="Rows to request (1–1000)")
+    parser.add_argument("--start", default="2023-01-01T00:00:00", help="Window start (ISO timestamp)")
+    parser.add_argument("--end", default="2023-01-01T06:00:00", help="Window end (ISO timestamp)")
     args = parser.parse_args()
     if not 1 <= args.limit <= 1000:
         parser.error("--limit must be between 1 and 1000")
     query = urllib.parse.urlencode({
         "$select": "trip_id,trip_start_timestamp,trip_miles,fare",
-        "$where": "trip_id IS NOT NULL",
-        "$order": "trip_start_timestamp DESC,trip_id ASC",
+        # A bounded time window keeps the portal query fast. An unfiltered query
+        # over the whole table hangs, because the server scans every row.
+        "$where": f"trip_start_timestamp between '{args.start}' and '{args.end}' AND trip_id IS NOT NULL",
+        "$order": "trip_start_timestamp ASC,trip_id ASC",
         "$limit": args.limit,
     })
     with urllib.request.urlopen(f"{SOURCE}?{query}", timeout=30) as response:
