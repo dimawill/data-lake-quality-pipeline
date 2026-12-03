@@ -43,6 +43,9 @@ describe('data lake quality stack', () => {
       ExecutionProperty: { MaxConcurrentRuns: 1 }, MaxRetries: 0, Timeout: 30,
       DefaultArguments: Match.objectLike({ '--extra-py-files': Match.anyValue() }),
     });
+    // Glue must be able to `import quality`: the library has to ship as a zip, not a hash-named .py file.
+    const glueJob = Object.values(template.findResources('AWS::Glue::Job'))[0] as { Properties: { DefaultArguments: Record<string, unknown> } };
+    expect(JSON.stringify(glueJob.Properties.DefaultArguments['--extra-py-files'])).toMatch(/\.zip/);
     const roles = Object.values(template.findResources('AWS::IAM::Role'));
     expect(roles.some(role => JSON.stringify(role.Properties.AssumeRolePolicyDocument).includes('glue.amazonaws.com'))).toBe(true);
     const policies = Object.values(template.findResources('AWS::IAM::Policy'));
