@@ -69,7 +69,7 @@ export class DataLakeStack extends cdk.Stack {
     ], parquetInput, parquetOutput, parquetSerde, [{ name: 'trip_date', type: 'string' }], {
       'projection.enabled': 'true',
       'projection.trip_date.type': 'date',
-      'projection.trip_date.range': '2010/01/01,NOW',
+      'projection.trip_date.range': '2010-01-01,NOW',
       'projection.trip_date.format': 'yyyy-MM-dd',
       'projection.trip_date.interval': '1',
       'projection.trip_date.interval.unit': 'DAYS',
