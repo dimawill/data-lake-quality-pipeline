@@ -46,6 +46,8 @@ describe('data lake quality stack', () => {
     // Glue must be able to `import quality`: the library has to ship as a zip, not a hash-named .py file.
     const glueJob = Object.values(template.findResources('AWS::Glue::Job'))[0] as { Properties: { DefaultArguments: Record<string, unknown> } };
     expect(JSON.stringify(glueJob.Properties.DefaultArguments['--extra-py-files'])).toMatch(/\.zip/);
+    // Partition projection range must use the same format as 'projection.trip_date.format' (yyyy-MM-dd).
+    expect(JSON.stringify(template.findResources('AWS::Glue::Table'))).toContain('2010-01-01,NOW');
     // Re-runs overwrite output prefixes; Hadoop needs to delete the `trips_$folder$` marker.
     expect(JSON.stringify(template.findResources('AWS::IAM::Policy'))).toContain('trips_$folder$');
     const roles = Object.values(template.findResources('AWS::IAM::Role'));
